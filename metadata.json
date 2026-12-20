@@ -1,0 +1,6 @@
+{
+  "name": "INTIZOM",
+  "description": "Shaxsiy intizom, kunlik tartib, ball va jarima tizimi, hisobot va statistika ilovasi",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

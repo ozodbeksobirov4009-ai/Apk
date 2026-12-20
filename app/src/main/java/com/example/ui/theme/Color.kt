@@ -1,0 +1,44 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Brand & Semantic Palette
+val IntizomBlue = Color(0xFF1E3A8A)
+val IntizomBlueLight = Color(0xFF3B82F6)
+val IntizomBlueDark = Color(0xFF172554)
+val IntizomBlueContainerLight = Color(0xFFDBEAFE)
+val IntizomBlueContainerDark = Color(0xFF1E293B)
+
+val IntizomGold = Color(0xFFF59E0B)
+val IntizomGoldLight = Color(0xFFFBBF24)
+val IntizomGoldDark = Color(0xFFD97706)
+val IntizomGoldContainerLight = Color(0xFFFEF3C7)
+val IntizomGoldContainerDark = Color(0xFF451A03)
+
+val IntizomGreen = Color(0xFF16A34A)
+val IntizomGreenLight = Color(0xFF22C55E)
+val IntizomGreenContainerLight = Color(0xFFDCFCE7)
+val IntizomGreenContainerDark = Color(0xFF052E16)
+
+val IntizomRed = Color(0xFFDC2626)
+val IntizomRedLight = Color(0xFFEF4444)
+val IntizomRedContainerLight = Color(0xFFFEE2E2)
+val IntizomRedContainerDark = Color(0xFF450A0A)
+
+// Neutral Surfaces — Light
+val LightBackground = Color(0xFFF5F7FB)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFEBF0F7)
+val LightOnBackground = Color(0xFF0F172A)
+val LightOnSurface = Color(0xFF0F172A)
+val LightOnSurfaceVariant = Color(0xFF475569)
+val LightOutline = Color(0xFFCBD5E1)
+
+// Neutral Surfaces — Dark
+val DarkBackground = Color(0xFF090E1A)
+val DarkSurface = Color(0xFF111827)
+val DarkSurfaceVariant = Color(0xFF1E293B)
+val DarkOnBackground = Color(0xFFF8FAFC)
+val DarkOnSurface = Color(0xFFF1F5F9)
+val DarkOnSurfaceVariant = Color(0xFF94A3B8)
+val DarkOutline = Color(0xFF334155)
