@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,10 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestorePage
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -44,18 +50,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppSettingsPrefs
 import com.example.domain.SoundPreference
 import com.example.domain.ThemePreference
+import com.example.ui.components.frostBorderStroke
+import com.example.ui.theme.IntizomGreen
+import com.example.ui.theme.IntizomIceCyan
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettingsPrefs,
     onSetTheme: (ThemePreference) -> Unit,
+    onSetSnowfall: (Boolean) -> Unit,
+    onSetStrictMode: (Boolean) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
     onSetWaterReminders: (Boolean) -> Unit,
     onSetSound: (SoundPreference) -> Unit,
@@ -126,17 +138,21 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Theme
+                // Theme (5 options with FlowRow wrapping)
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
+                        border = frostBorderStroke(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Ko'rinish rejimi", style = MaterialTheme.typography.titleMedium)
                             Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 ThemePreference.entries.forEach { mode ->
                                     FilterChip(
                                         selected = settings.themePreference == mode,
@@ -145,6 +161,84 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("theme_${mode.name}")
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Winter Visuals & Strict Control Mode
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        border = frostBorderStroke(isHighlighted = true),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("Qishki bezak va qat'iy nazorat", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AcUnit,
+                                        contentDescription = null,
+                                        tint = IntizomIceCyan
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text("Qor yog'ishi animatsiyasi", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            "Ekranda yengil va sokin qishki qor zarrachalari",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = settings.snowfallEnabled,
+                                    onCheckedChange = onSetSnowfall,
+                                    modifier = Modifier.testTag("switch_snowfall")
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Shield,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text("Qat'iy nazorat (Strict Mode)", style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            "Vazifani o'tkazishda halol sabab va qaytarishda tasdiq so'raydi",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = settings.strictModeEnabled,
+                                    onCheckedChange = onSetStrictMode,
+                                    modifier = Modifier.testTag("switch_strict_mode")
+                                )
                             }
                         }
                     }
@@ -271,6 +365,7 @@ fun SettingsScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
+                        border = frostBorderStroke(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
@@ -278,6 +373,29 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Jadval va zaxira nusxa (Offline Backup)", style = MaterialTheme.typography.titleMedium)
+                            Surface(
+                                color = IntizomGreen.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = IntizomGreen
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "v2.0 xavfsiz yangilanish: eski ballar, vazifalar, hisobotlar va nishonlaringiz o'chib ketmaydi.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = IntizomGreen,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                             OutlinedButton(
                                 onClick = onNavigateToSchedule,
                                 modifier = Modifier.fillMaxWidth()

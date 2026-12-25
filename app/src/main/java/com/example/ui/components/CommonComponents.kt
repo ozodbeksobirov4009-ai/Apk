@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Schedule
@@ -49,7 +52,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -70,14 +76,24 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.local.DailySummaryEntity
 import com.example.data.local.DailyTaskRecordEntity
 import com.example.domain.TaskCategory
 import com.example.domain.TaskStatus
 import com.example.domain.formatTimeRange
+import com.example.ui.theme.IntizomFrostBorderDark
+import com.example.ui.theme.IntizomFrostBorderLight
 import com.example.ui.theme.IntizomGold
 import com.example.ui.theme.IntizomGreen
+import com.example.ui.theme.IntizomIceCyan
+import com.example.ui.theme.IntizomPineEmerald
 import com.example.ui.theme.IntizomRed
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalIsDarkThemeActive
+import com.example.ui.theme.LocalIsWinterTheme
+import java.time.LocalDate
+import kotlin.math.sin
+import kotlin.random.Random
 
 fun categoryIcon(categoryName: String): ImageVector {
     val category = runCatching { TaskCategory.valueOf(categoryName) }.getOrDefault(TaskCategory.CUSTOM)
@@ -168,12 +184,89 @@ fun DisciplineProgressRing(
 }
 
 @Composable
+fun frostBorderStroke(isHighlighted: Boolean = false): BorderStroke? {
+    val isWinter = LocalIsWinterTheme.current
+    val isDark = LocalIsDarkThemeActive.current
+    return when {
+        isHighlighted -> BorderStroke(
+            width = 1.25.dp,
+            color = if (isWinter && isDark) IntizomIceCyan.copy(alpha = 0.65f) else IntizomGold.copy(alpha = 0.7f)
+        )
+        isWinter -> BorderStroke(
+            width = 1.dp,
+            color = if (isDark) IntizomFrostBorderDark.copy(alpha = 0.65f) else IntizomFrostBorderLight.copy(alpha = 0.85f)
+        )
+        else -> null
+    }
+}
+
+private data class SnowflakeSeed(
+    val xFraction: Float,
+    val yOffset: Float,
+    val speed: Float,
+    val radiusDp: Float,
+    val alpha: Float,
+    val driftAmp: Float,
+    val driftFreq: Float,
+    val phase: Float
+)
+
+@Composable
+fun SnowfallOverlay(
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    val isDark = LocalIsDarkThemeActive.current
+    val flakes = remember {
+        val rng = Random(2026)
+        List(30) {
+            SnowflakeSeed(
+                xFraction = rng.nextFloat(),
+                yOffset = rng.nextFloat(),
+                speed = 0.028f + rng.nextFloat() * 0.052f,
+                radiusDp = 1.2f + rng.nextFloat() * 2.4f,
+                alpha = 0.14f + rng.nextFloat() * 0.24f,
+                driftAmp = 0.012f + rng.nextFloat() * 0.022f,
+                driftFreq = 0.5f + rng.nextFloat() * 0.9f,
+                phase = rng.nextFloat() * 6.283f
+            )
+        }
+    }
+    var elapsedNanos by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(enabled) {
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                elapsedNanos = now - start
+            }
+        }
+    }
+    val flakeColor = if (isDark) Color(0xFFE0F2FE) else Color(0xFF93C5FD)
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val t = elapsedNanos / 1_000_000_000f
+        flakes.forEach { f ->
+            val yFrac = (f.yOffset + t * f.speed) % 1f
+            val xFrac = (f.xFraction + sin(t * f.driftFreq + f.phase) * f.driftAmp)
+                .let { if (it < 0f) it + 1f else if (it > 1f) it - 1f else it }
+            drawCircle(
+                color = flakeColor.copy(alpha = f.alpha),
+                radius = f.radiusDp.dp.toPx(),
+                center = Offset(xFrac * size.width, yFrac * size.height)
+            )
+        }
+    }
+}
+
+@Composable
 fun TaskChecklistCard(
     task: DailyTaskRecordEntity,
     isShaking: Boolean,
     isActiveNow: Boolean,
     onToggleComplete: () -> Unit,
     onSkip: () -> Unit,
+    onStartFocus: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val status = runCatching { TaskStatus.valueOf(task.status) }.getOrDefault(TaskStatus.PENDING)
@@ -189,11 +282,11 @@ fun TaskChecklistCard(
 
     val containerColor by animateColorAsState(
         targetValue = when (status) {
-            TaskStatus.COMPLETED_ON_TIME -> IntizomGreen.copy(alpha = 0.08f)
-            TaskStatus.COMPLETED_LATE -> IntizomGold.copy(alpha = 0.10f)
-            TaskStatus.SKIPPED -> IntizomRed.copy(alpha = 0.09f)
+            TaskStatus.COMPLETED_ON_TIME -> IntizomGreen.copy(alpha = 0.09f)
+            TaskStatus.COMPLETED_LATE -> IntizomGold.copy(alpha = 0.11f)
+            TaskStatus.SKIPPED -> IntizomRed.copy(alpha = 0.10f)
             TaskStatus.PENDING -> if (isActiveNow) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
             } else {
                 MaterialTheme.colorScheme.surface
             }
@@ -213,6 +306,7 @@ fun TaskChecklistCard(
             .graphicsLayer { translationX = shakeOffset.value }
             .testTag("task_card_${task.id}"),
         shape = RoundedCornerShape(18.dp),
+        border = frostBorderStroke(isHighlighted = isActiveNow && status == TaskStatus.PENDING),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isActiveNow) 3.dp else 1.dp)
     ) {
@@ -355,19 +449,35 @@ fun TaskChecklistCard(
                     )
                 }
                 if (status == TaskStatus.PENDING) {
-                    IconButton(
-                        onClick = onSkip,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp)
-                            .testTag("task_skip_${task.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Vazifani o'tkazib yuborish",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onStartFocus != null) {
+                            IconButton(
+                                onClick = onStartFocus,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("task_focus_${task.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = "Fokus rejimida boshlash",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onSkip,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("task_skip_${task.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Vazifani o'tkazib yuborish",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -588,6 +698,95 @@ private fun PieLegendRow(label: String, count: Int, color: Color) {
             text = "$label: $count",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+fun MonthlyConsistencyHeatmap(
+    summaries: List<DailySummaryEntity>,
+    referenceDate: LocalDate = LocalDate.now(),
+    modifier: Modifier = Modifier
+) {
+    val map = remember(summaries) { summaries.associateBy { it.dateIso } }
+    val days = remember(referenceDate) {
+        (29 downTo 0).map { referenceDate.minusDays(it.toLong()) }
+    }
+    val emptyCell = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    val lowCell = IntizomRed.copy(alpha = 0.48f)
+    val midCell = IntizomGold.copy(alpha = 0.72f)
+    val highCell = IntizomPineEmerald.copy(alpha = 0.78f)
+    val perfectCell = IntizomGreen
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        days.chunked(6).forEach { weekRow ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                weekRow.forEach { day ->
+                    val summary = map[day.toString()]
+                    val percent = summary?.disciplinePercent
+                    val cellColor = when {
+                        summary == null || summary.totalTasks == 0 -> emptyCell
+                        percent != null && percent >= 95 -> perfectCell
+                        percent != null && percent >= 80 -> highCell
+                        percent != null && percent >= 50 -> midCell
+                        else -> lowCell
+                    }
+                    val isToday = day == referenceDate
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1.15f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cellColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${day.dayOfMonth}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = if (summary == null || summary.totalTasks == 0) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.White
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HeatmapLegendDot(emptyCell, "Yo'q")
+            HeatmapLegendDot(lowCell, "<50%")
+            HeatmapLegendDot(midCell, "50–79%")
+            HeatmapLegendDot(highCell, "80–94%")
+            HeatmapLegendDot(perfectCell, "100%")
+        }
+    }
+}
+
+@Composable
+private fun HeatmapLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

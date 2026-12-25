@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,7 +26,9 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,6 +55,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.notifications.NotificationHelper
 import com.example.ui.FeedbackEvent
 import com.example.ui.IntizomViewModel
+import com.example.ui.components.SnowfallOverlay
 import com.example.ui.screens.ChallengeScreen
 import com.example.ui.screens.DailyReportScreen
 import com.example.ui.screens.FocusModeScreen
@@ -104,6 +110,9 @@ fun IntizomRootApp(
     val allSummaries by viewModel.allSummaries.collectAsStateWithLifecycle()
     val allReports by viewModel.allReports.collectAsStateWithLifecycle()
     val earnedBadges by viewModel.earnedBadges.collectAsStateWithLifecycle()
+    val allSelfControlLogs by viewModel.allSelfControlLogs.collectAsStateWithLifecycle()
+    val todaySelfControlLogs by viewModel.todaySelfControlLogs.collectAsStateWithLifecycle()
+    val selectedTaskFilter by viewModel.selectedTaskFilter.collectAsStateWithLifecycle()
     val totalPoints by viewModel.totalPoints.collectAsStateWithLifecycle()
     val selectedScheduleDay by viewModel.selectedScheduleDay.collectAsStateWithLifecycle()
     val scheduleTemplates by viewModel.scheduleTemplates.collectAsStateWithLifecycle()
@@ -152,6 +161,12 @@ fun IntizomRootApp(
                     "✅ ${event.title}: +${event.result.pointsEarned} ball!"
                 is FeedbackEvent.TaskPenalty ->
                     "⚠️ ${event.title} kechikdi (${event.delayMin} daq): -${event.penalty} ball!"
+                is FeedbackEvent.TaskSkipped ->
+                    if (event.reason.isNotBlank()) {
+                        "❌ ${event.title} o'tkazildi (-${event.penalty} ball) • ${event.reason}"
+                    } else {
+                        "❌ ${event.title} o'tkazildi: -${event.penalty} ball!"
+                    }
                 is FeedbackEvent.InfoMessage -> event.text
             }
             snackbarHostState.showSnackbar(msg)
@@ -177,148 +192,183 @@ fun IntizomRootApp(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (showBottomBar) {
-                    NavigationBar {
-                        bottomTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+                    Column {
+                        HorizontalDivider(
+                            thickness = 0.75.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                        )
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            tonalElevation = 0.dp
+                        ) {
+                            bottomTabs.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label, maxLines = 1) },
-                                modifier = Modifier.testTag("nav_tab_${tab.route}")
-                            )
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_tab_${tab.route}")
+                                )
+                            }
                         }
                     }
                 }
             }
         ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = IntizomRoutes.HOME,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .then(if (showBottomBar) Modifier.statusBarsPadding() else Modifier)
             ) {
-                composable(IntizomRoutes.HOME) {
-                    HomeScreen(
-                        now = now,
-                        userName = profile.name,
-                        totalPoints = totalPoints,
-                        streakDays = streakDays,
-                        todaySummary = todaySummary,
-                        todayTasks = todayTasks,
-                        penaltyShakeTaskId = penaltyShakeTaskId,
-                        onToggleTask = viewModel::completeTask,
-                        onSkipTask = viewModel::skipTask,
-                        onSaveMorningGoal = viewModel::saveMorningGoal,
-                        onChangeWater = viewModel::changeWaterGlasses,
-                        onOpenSettings = { navController.navigate(IntizomRoutes.SETTINGS) },
-                        onOpenFocusMode = { navController.navigate(IntizomRoutes.FOCUS) },
-                        onOpenChallenge = { navController.navigate(IntizomRoutes.CHALLENGE) }
-                    )
+                NavHost(
+                    navController = navController,
+                    startDestination = IntizomRoutes.HOME,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (showBottomBar) Modifier.statusBarsPadding() else Modifier)
+                ) {
+                    composable(IntizomRoutes.HOME) {
+                        HomeScreen(
+                            now = now,
+                            userName = profile.name,
+                            totalPoints = totalPoints,
+                            streakDays = streakDays,
+                            snowfallEnabled = settings.snowfallEnabled,
+                            strictModeEnabled = settings.strictModeEnabled,
+                            todaySummary = todaySummary,
+                            todayTasks = todayTasks,
+                            todaySelfControlLogs = todaySelfControlLogs,
+                            selectedTaskFilter = selectedTaskFilter,
+                            penaltyShakeTaskId = penaltyShakeTaskId,
+                            onSelectTaskFilter = viewModel::selectTaskFilter,
+                            onToggleSnowfall = { viewModel.setSnowfallEnabled(!settings.snowfallEnabled) },
+                            onToggleTask = viewModel::completeTask,
+                            onSkipTask = viewModel::skipTask,
+                            onLogSelfControl = viewModel::logSelfControl,
+                            onSaveMorningGoal = viewModel::saveMorningGoal,
+                            onChangeWater = viewModel::changeWaterGlasses,
+                            onOpenSettings = { navController.navigate(IntizomRoutes.SETTINGS) },
+                            onOpenFocusMode = { navController.navigate(IntizomRoutes.FOCUS) },
+                            onStartFocusForTask = { taskTitle ->
+                                viewModel.setFocusDuration(25, taskTitle)
+                                navController.navigate(IntizomRoutes.FOCUS)
+                            },
+                            onOpenChallenge = { navController.navigate(IntizomRoutes.CHALLENGE) }
+                        )
+                    }
+
+                    composable(IntizomRoutes.SCHEDULE) {
+                        ScheduleScreen(
+                            selectedDayOfWeek = selectedScheduleDay,
+                            templates = scheduleTemplates,
+                            dayNote = selectedDayNote,
+                            todayTasks = todayTasks,
+                            onSelectDay = viewModel::selectScheduleDay,
+                            onSaveTemplate = viewModel::saveTemplate,
+                            onDeleteTemplate = viewModel::deleteTemplate,
+                            onSaveDayNote = viewModel::saveDayNote,
+                            onResetDefaults = viewModel::resetDefaultSchedules
+                        )
+                    }
+
+                    composable(IntizomRoutes.STATS) {
+                        StatisticsScreen(
+                            selectedPeriod = selectedStatsPeriod,
+                            allSummaries = allSummaries,
+                            todayTasks = todayTasks,
+                            allSelfControlLogs = allSelfControlLogs,
+                            streakDays = streakDays,
+                            monthlyReport = monthlyReport,
+                            onSelectPeriod = viewModel::selectStatsPeriod,
+                            onExportPdf = viewModel::exportPdfReport,
+                            onExportImage = viewModel::exportImageReport
+                        )
+                    }
+
+                    composable(IntizomRoutes.REPORT) {
+                        DailyReportScreen(
+                            todayReport = todayReport,
+                            allReports = allReports,
+                            onSaveReport = viewModel::saveDailyReport
+                        )
+                    }
+
+                    composable(IntizomRoutes.PROFILE) {
+                        ProfileScreen(
+                            profile = profile,
+                            totalPoints = totalPoints,
+                            streakDays = streakDays,
+                            allSummaries = allSummaries,
+                            earnedBadges = earnedBadges,
+                            onUpdateProfile = viewModel::updateProfile,
+                            onUpdateDisciplineOath = viewModel::updateDisciplineOath,
+                            onAvatarPicked = viewModel::updateAvatarUri,
+                            onOpenSettings = { navController.navigate(IntizomRoutes.SETTINGS) },
+                            onOpenChallenge = { navController.navigate(IntizomRoutes.CHALLENGE) }
+                        )
+                    }
+
+                    composable(IntizomRoutes.SETTINGS) {
+                        SettingsScreen(
+                            settings = settings,
+                            onSetTheme = viewModel::setThemePreference,
+                            onSetSnowfall = viewModel::setSnowfallEnabled,
+                            onSetStrictMode = viewModel::setStrictModeEnabled,
+                            onSetNotifications = viewModel::setNotificationsEnabled,
+                            onSetWaterReminders = viewModel::setWaterRemindersEnabled,
+                            onSetSound = viewModel::setSoundPreference,
+                            onSetHaptics = viewModel::setHapticsEnabled,
+                            onTestNotification = viewModel::sendTestNotification,
+                            onNavigateToSchedule = {
+                                navController.popBackStack()
+                                navController.navigate(IntizomRoutes.SCHEDULE)
+                            },
+                            onExportBackupJson = viewModel::getBackupJson,
+                            onRestoreBackupJson = viewModel::restoreBackupJson,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(IntizomRoutes.FOCUS) {
+                        FocusModeScreen(
+                            focusState = focusState,
+                            todayTasks = todayTasks,
+                            onSelectDuration = viewModel::setFocusDuration,
+                            onToggleRun = viewModel::toggleFocusTimer,
+                            onReset = viewModel::resetFocusTimer,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(IntizomRoutes.CHALLENGE) {
+                        ChallengeScreen(
+                            challengeStartDateIso = profile.challengeStartDateIso,
+                            allSummaries = allSummaries,
+                            onRestartChallenge = viewModel::restartChallenge,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
                 }
 
-                composable(IntizomRoutes.SCHEDULE) {
-                    ScheduleScreen(
-                        selectedDayOfWeek = selectedScheduleDay,
-                        templates = scheduleTemplates,
-                        dayNote = selectedDayNote,
-                        todayTasks = todayTasks,
-                        onSelectDay = viewModel::selectScheduleDay,
-                        onSaveTemplate = viewModel::saveTemplate,
-                        onDeleteTemplate = viewModel::deleteTemplate,
-                        onSaveDayNote = viewModel::saveDayNote,
-                        onResetDefaults = viewModel::resetDefaultSchedules
-                    )
-                }
-
-                composable(IntizomRoutes.STATS) {
-                    StatisticsScreen(
-                        selectedPeriod = selectedStatsPeriod,
-                        allSummaries = allSummaries,
-                        todayTasks = todayTasks,
-                        streakDays = streakDays,
-                        monthlyReport = monthlyReport,
-                        onSelectPeriod = viewModel::selectStatsPeriod,
-                        onExportPdf = viewModel::exportPdfReport,
-                        onExportImage = viewModel::exportImageReport
-                    )
-                }
-
-                composable(IntizomRoutes.REPORT) {
-                    DailyReportScreen(
-                        todayReport = todayReport,
-                        allReports = allReports,
-                        onSaveReport = viewModel::saveDailyReport
-                    )
-                }
-
-                composable(IntizomRoutes.PROFILE) {
-                    ProfileScreen(
-                        profile = profile,
-                        totalPoints = totalPoints,
-                        streakDays = streakDays,
-                        allSummaries = allSummaries,
-                        earnedBadges = earnedBadges,
-                        onUpdateProfile = viewModel::updateProfile,
-                        onAvatarPicked = viewModel::updateAvatarUri,
-                        onOpenSettings = { navController.navigate(IntizomRoutes.SETTINGS) },
-                        onOpenChallenge = { navController.navigate(IntizomRoutes.CHALLENGE) }
-                    )
-                }
-
-                composable(IntizomRoutes.SETTINGS) {
-                    SettingsScreen(
-                        settings = settings,
-                        onSetTheme = viewModel::setThemePreference,
-                        onSetNotifications = viewModel::setNotificationsEnabled,
-                        onSetWaterReminders = viewModel::setWaterRemindersEnabled,
-                        onSetSound = viewModel::setSoundPreference,
-                        onSetHaptics = viewModel::setHapticsEnabled,
-                        onTestNotification = viewModel::sendTestNotification,
-                        onNavigateToSchedule = {
-                            navController.popBackStack()
-                            navController.navigate(IntizomRoutes.SCHEDULE)
-                        },
-                        onExportBackupJson = viewModel::getBackupJson,
-                        onRestoreBackupJson = viewModel::restoreBackupJson,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(IntizomRoutes.FOCUS) {
-                    FocusModeScreen(
-                        focusState = focusState,
-                        todayTasks = todayTasks,
-                        onSelectDuration = viewModel::setFocusDuration,
-                        onToggleRun = viewModel::toggleFocusTimer,
-                        onReset = viewModel::resetFocusTimer,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(IntizomRoutes.CHALLENGE) {
-                    ChallengeScreen(
-                        challengeStartDateIso = profile.challengeStartDateIso,
-                        allSummaries = allSummaries,
-                        onRestartChallenge = viewModel::restartChallenge,
-                        onBack = { navController.popBackStack() }
-                    )
-                }
+                // Gentle non-blocking winter snowfall overlay
+                SnowfallOverlay(
+                    enabled = settings.snowfallEnabled,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }

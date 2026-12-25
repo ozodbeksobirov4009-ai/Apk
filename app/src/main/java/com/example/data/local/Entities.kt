@@ -85,3 +85,16 @@ data class BonusHistoryEntity(
     val points: Int,
     val awardedAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(
+    tableName = "self_control_logs",
+    indices = [Index(value = ["dateIso"])]
+)
+data class SelfControlLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateIso: String,
+    val type: String, // SelfControlType name
+    val note: String,
+    val pointsDelta: Int,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)

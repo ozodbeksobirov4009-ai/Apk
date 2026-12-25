@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -53,10 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -68,8 +72,10 @@ import com.example.data.local.EarnedBadgeEntity
 import com.example.data.local.UserProfilePrefs
 import com.example.domain.AppBadges
 import com.example.domain.ScoringEngine
+import com.example.ui.components.frostBorderStroke
 import com.example.ui.theme.IntizomGold
 import com.example.ui.theme.IntizomGreen
+import com.example.ui.theme.IntizomIceCyan
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.utils.ReportExporter
 
@@ -81,6 +87,7 @@ fun ProfileScreen(
     allSummaries: List<DailySummaryEntity>,
     earnedBadges: List<EarnedBadgeEntity>,
     onUpdateProfile: (name: String, age: Int, goal: String) -> Unit,
+    onUpdateDisciplineOath: (oath: String) -> Unit,
     onAvatarPicked: (Uri) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenChallenge: () -> Unit
@@ -96,6 +103,7 @@ fun ProfileScreen(
     )
 
     var showEditDialog by remember { mutableStateOf(false) }
+    var showOathDialog by remember { mutableStateOf(false) }
 
     val totalCompletedTasks = allSummaries.sumOf { it.completedOnTime + it.completedLate }
     val avgDiscipline = if (allSummaries.isEmpty()) 0 else allSummaries.map { it.disciplinePercent }.average().toInt()
@@ -126,101 +134,195 @@ fun ProfileScreen(
                 }
             }
 
-            // Profile Identity Card
+            // Profile Identity Card with winter hero banner
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
+                    border = frostBorderStroke(isHighlighted = true),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .clickable {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_winter_hero),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.25f,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                                         )
-                                    }
-                                    .testTag("pick_avatar_button")
-                            ) {
-                                if (profile.avatarUri.isNotBlank()) {
-                                    AsyncImage(
-                                        model = profile.avatarUri,
-                                        contentDescription = "Profil rasmi",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
                                     )
-                                } else {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_profile_avatar),
-                                        contentDescription = "Standart profil rasmi",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                    )
-                                }
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .align(Alignment.BottomEnd),
-                                    contentAlignment = Alignment.Center
+                                        .size(76.dp)
+                                        .clickable {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                        .testTag("pick_avatar_button")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.CameraAlt,
-                                        contentDescription = "Rasmni o'zgartirish",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(14.dp)
+                                    if (profile.avatarUri.isNotBlank()) {
+                                        AsyncImage(
+                                            model = profile.avatarUri,
+                                            contentDescription = "Profil rasmi",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_profile_avatar),
+                                            contentDescription = "Standart profil rasmi",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .align(Alignment.BottomEnd),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CameraAlt,
+                                            contentDescription = "Rasmni o'zgartirish",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = profile.name,
+                                        style = MaterialTheme.typography.headlineMedium
+                                    )
+                                    Text(
+                                        text = "${profile.age} yosh • Boshlangan: ${profile.startDateIso}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Surface(
+                                        color = IntizomGreen.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.VerifiedUser,
+                                                contentDescription = null,
+                                                tint = IntizomGreen,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "v2.0 • Ma'lumotlar himoyalangan",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = IntizomGreen,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { showEditDialog = true },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("edit_profile_button")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = "Profilni tahrirlash")
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = "Asosiy maqsad",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = profile.mainGoal,
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = profile.name,
-                                    style = MaterialTheme.typography.headlineMedium
-                                )
-                                Text(
-                                    text = "${profile.age} yosh • Boshlangan: ${profile.startDateIso}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = { showEditDialog = true },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("edit_profile_button")
-                            ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Profilni tahrirlash")
-                            }
                         }
+                    }
+                }
+            }
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.fillMaxWidth()
+            // Personal Discipline Oath Card
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("discipline_oath_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f)
+                    ),
+                    onClick = { showOathDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "📜 Shaxsiy Intizom Qasamyodi",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "“${profile.disciplineOath}”",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = { showOathDialog = true },
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = "Asosiy maqsad",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = profile.mainGoal,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Qasamyodni tahrirlash",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
                         }
                     }
                 }
@@ -445,6 +547,35 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditDialog = false }) { Text("Bekor qilish") }
+            }
+        )
+    }
+
+    if (showOathDialog) {
+        var oathDraft by remember { mutableStateOf(profile.disciplineOath) }
+        AlertDialog(
+            onDismissRequest = { showOathDialog = false },
+            title = { Text("Shaxsiy Intizom Qasamyodi") },
+            text = {
+                OutlinedTextField(
+                    value = oathDraft,
+                    onValueChange = { oathDraft = it },
+                    label = { Text("O'zingizga bergan qat'iy so'zingiz") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateDisciplineOath(oathDraft)
+                        showOathDialog = false
+                    },
+                    modifier = Modifier.testTag("save_oath_button")
+                ) { Text("Saqlash") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOathDialog = false }) { Text("Bekor qilish") }
             }
         )
     }

@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.DailySummaryEntity
 import com.example.data.local.DailyTaskRecordEntity
+import com.example.data.local.SelfControlLogEntity
 import com.example.domain.MonthlyReportSummary
+import com.example.domain.SelfControlType
 import com.example.domain.StatsPeriod
 import com.example.domain.TaskStatus
 import com.example.domain.dayOfWeekShortUz
@@ -43,6 +46,8 @@ import com.example.ui.components.ChartBarItem
 import com.example.ui.components.DisciplineBarChart
 import com.example.ui.components.DisciplineLineChart
 import com.example.ui.components.DisciplinePieChart
+import com.example.ui.components.MonthlyConsistencyHeatmap
+import com.example.ui.components.frostBorderStroke
 import com.example.ui.theme.IntizomGold
 import com.example.ui.theme.IntizomGreen
 import com.example.ui.theme.IntizomRed
@@ -57,6 +62,7 @@ fun StatisticsScreen(
     selectedPeriod: StatsPeriod,
     allSummaries: List<DailySummaryEntity>,
     todayTasks: List<DailyTaskRecordEntity>,
+    allSelfControlLogs: List<SelfControlLogEntity>,
     streakDays: Int,
     monthlyReport: MonthlyReportSummary?,
     onSelectPeriod: (StatsPeriod) -> Unit,
@@ -225,11 +231,100 @@ fun StatisticsScreen(
                 }
             }
 
+            // 30-Day Winter Consistency Heatmap
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("❄️ 30 kunlik intizom xaritasi", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        MonthlyConsistencyHeatmap(
+                            summaries = allSummaries,
+                            referenceDate = today
+                        )
+                    }
+                }
+            }
+
+            // Self-Control Summary Card
+            item {
+                val victories = allSelfControlLogs.count {
+                    it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
+                }
+                val slips = allSelfControlLogs.count {
+                    it.type == SelfControlType.DISTRACTED.name
+                }
+                val netDelta = allSelfControlLogs.sumOf { it.pointsDelta }
+                val recentReasons = allSelfControlLogs
+                    .filter { it.type == SelfControlType.SKIP_REASON.name }
+                    .take(2)
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🛡️ Nafs va chalg'ish nazorati", style = MaterialTheme.typography.titleMedium)
+                            Surface(
+                                color = if (netDelta >= 0) IntizomGreen.copy(alpha = 0.14f) else IntizomRed.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                val sign = if (netDelta > 0) "+" else ""
+                                Text(
+                                    text = "$sign$netDelta ball",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    color = if (netDelta >= 0) IntizomGreen else IntizomRed,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("G'alabalar: $victories", style = MaterialTheme.typography.bodyMedium, color = IntizomGreen, fontWeight = FontWeight.SemiBold)
+                            Text("Chalg'ishlar: $slips", style = MaterialTheme.typography.bodyMedium, color = IntizomRed, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (recentReasons.isNotEmpty()) {
+                            Text(
+                                text = "So'nggi sabablar:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            recentReasons.forEach { r ->
+                                Text(
+                                    text = "• ${r.dateIso}: ${r.note}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bar Chart
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -245,6 +340,7 @@ fun StatisticsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -260,6 +356,7 @@ fun StatisticsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
+                    border = frostBorderStroke(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {

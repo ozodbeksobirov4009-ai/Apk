@@ -180,3 +180,30 @@ interface BadgeAndBonusDao {
     @Query("DELETE FROM bonus_history")
     suspend fun clearBonuses()
 }
+
+@Dao
+interface SelfControlDao {
+    @Query("SELECT * FROM self_control_logs ORDER BY createdAtMillis DESC")
+    fun observeAllLogs(): Flow<List<SelfControlLogEntity>>
+
+    @Query("SELECT * FROM self_control_logs WHERE dateIso = :dateIso ORDER BY createdAtMillis DESC")
+    fun observeLogsForDate(dateIso: String): Flow<List<SelfControlLogEntity>>
+
+    @Query("SELECT COALESCE(SUM(pointsDelta), 0) FROM self_control_logs")
+    fun observeTotalDelta(): Flow<Int>
+
+    @Query("SELECT COALESCE(SUM(pointsDelta), 0) FROM self_control_logs")
+    suspend fun getTotalDeltaOnce(): Int
+
+    @Query("SELECT * FROM self_control_logs ORDER BY createdAtMillis DESC")
+    suspend fun getAllLogsOnce(): List<SelfControlLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(log: SelfControlLogEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(logs: List<SelfControlLogEntity>)
+
+    @Query("DELETE FROM self_control_logs")
+    suspend fun clearAll()
+}

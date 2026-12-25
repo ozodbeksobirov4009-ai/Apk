@@ -11,14 +11,17 @@ import com.example.data.local.DailySummaryEntity
 import com.example.data.local.DailyTaskRecordEntity
 import com.example.data.local.EarnedBadgeEntity
 import com.example.data.local.ScheduleTemplateEntity
+import com.example.data.local.SelfControlLogEntity
 import com.example.data.local.UserProfilePrefs
 import com.example.domain.CompletionResult
 import com.example.domain.MonthlyReportSummary
 import com.example.domain.MoodType
 import com.example.domain.QuotesAndMessages
+import com.example.domain.SelfControlType
 import com.example.domain.SoundPreference
 import com.example.domain.StatsPeriod
 import com.example.domain.TaskCategory
+import com.example.domain.TaskFilter
 import com.example.domain.TaskStatus
 import com.example.domain.ThemePreference
 import com.example.notifications.NotificationHelper
@@ -48,6 +51,7 @@ import java.time.YearMonth
 sealed interface FeedbackEvent {
     data class TaskCompleted(val taskId: Long, val title: String, val result: CompletionResult) : FeedbackEvent
     data class TaskPenalty(val taskId: Long, val title: String, val penalty: Int, val delayMin: Int) : FeedbackEvent
+    data class TaskSkipped(val taskId: Long, val title: String, val penalty: Int, val reason: String) : FeedbackEvent
     data class InfoMessage(val text: String) : FeedbackEvent
 }
 
@@ -106,8 +110,18 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
     val earnedBadges: StateFlow<List<EarnedBadgeEntity>> = repo.earnedBadgesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allSelfControlLogs: StateFlow<List<SelfControlLogEntity>> = repo.allSelfControlLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todaySelfControlLogs: StateFlow<List<SelfControlLogEntity>> = _todayDate
+        .flatMapLatest { date -> repo.observeSelfControlLogsForDate(date.toString()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val totalPoints: StateFlow<Int> = repo.totalPointsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    private val _selectedTaskFilter = MutableStateFlow(TaskFilter.ALL)
+    val selectedTaskFilter: StateFlow<TaskFilter> = _selectedTaskFilter.asStateFlow()
 
     private val _selectedScheduleDay = MutableStateFlow(LocalDate.now().dayOfWeek.value)
     val selectedScheduleDay: StateFlow<Int> = _selectedScheduleDay.asStateFlow()
@@ -139,9 +153,17 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             repo.initializeIfNeeded()
+            val savedProfile = repo.prefs.profileFlow.first()
+            _focusState.value = _focusState.value.copy(
+                completedSessions = savedProfile.focusSessionsCompleted
+            )
             refreshMonthlyReport()
             IntizomWidgetProvider.refreshAllWidgets(app)
         }
+    }
+
+    fun selectTaskFilter(filter: TaskFilter) {
+        _selectedTaskFilter.value = filter
     }
 
     fun refreshMonthlyReport(yearMonth: YearMonth = YearMonth.now()) {
@@ -197,10 +219,10 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun skipTask(task: DailyTaskRecordEntity) {
+    fun skipTask(task: DailyTaskRecordEntity, reason: String = "") {
         viewModelScope.launch {
             val currentSettings = settings.value
-            val result = repo.skipTask(task.id)
+            val result = repo.skipTask(task.id, reason)
             SoundAndHapticHelper.playPenaltyFeedback(
                 app,
                 currentSettings.soundPreference,
@@ -208,7 +230,7 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
             )
             _penaltyShakeTaskId.value = task.id
             _feedbackEvents.tryEmit(
-                FeedbackEvent.TaskPenalty(task.id, task.title, result.penaltyPoints, result.delayMinutes)
+                FeedbackEvent.TaskSkipped(task.id, task.title, result.penaltyPoints, reason)
             )
             launch {
                 delay(700L)
@@ -216,6 +238,33 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
             }
             refreshMonthlyReport()
             IntizomWidgetProvider.refreshAllWidgets(app)
+        }
+    }
+
+    fun logSelfControl(type: SelfControlType, note: String = "") {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val delta = repo.logSelfControl(_todayDate.value.toString(), type, note)
+            if (type.isPositive) {
+                SoundAndHapticHelper.playSuccessFeedback(
+                    app,
+                    currentSettings.soundPreference,
+                    currentSettings.hapticsEnabled
+                )
+                _feedbackEvents.tryEmit(
+                    FeedbackEvent.InfoMessage("${type.emoji} ${type.titleUz}: +$delta ball!")
+                )
+            } else {
+                SoundAndHapticHelper.playPenaltyFeedback(
+                    app,
+                    currentSettings.soundPreference,
+                    currentSettings.hapticsEnabled
+                )
+                _feedbackEvents.tryEmit(
+                    FeedbackEvent.InfoMessage("${type.emoji} Qayd etildi: $delta ball")
+                )
+            }
+            refreshMonthlyReport()
         }
     }
 
@@ -321,8 +370,30 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateDisciplineOath(oath: String) {
+        viewModelScope.launch {
+            repo.prefs.updateDisciplineOath(oath)
+            SoundAndHapticHelper.triggerClickHaptic(app, settings.value.hapticsEnabled)
+            _feedbackEvents.tryEmit(FeedbackEvent.InfoMessage("Intizom qasamyodi yangilandi!"))
+        }
+    }
+
     fun setThemePreference(theme: ThemePreference) {
         viewModelScope.launch { repo.prefs.setThemePreference(theme) }
+    }
+
+    fun setSnowfallEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.prefs.setSnowfallEnabled(enabled)
+            SoundAndHapticHelper.triggerClickHaptic(app, settings.value.hapticsEnabled)
+        }
+    }
+
+    fun setStrictModeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.prefs.setStrictModeEnabled(enabled)
+            SoundAndHapticHelper.triggerClickHaptic(app, settings.value.hapticsEnabled)
+        }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
@@ -427,17 +498,19 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
                     val rem = _focusState.value.remainingSeconds - 1
                     _focusState.value = _focusState.value.copy(remainingSeconds = rem)
                     if (rem == 0) {
-                        _focusState.value = _focusState.value.copy(
-                            isRunning = false,
-                            completedSessions = _focusState.value.completedSessions + 1
-                        )
+                        val linkedTitle = _focusState.value.linkedTaskTitle
+                        _focusState.value = _focusState.value.copy(isRunning = false)
+                        val updatedCount = repo.recordFocusSessionCompleted(linkedTitle)
+                        _focusState.value = _focusState.value.copy(completedSessions = updatedCount)
                         SoundAndHapticHelper.playSuccessFeedback(
                             app,
                             settings.value.soundPreference,
                             settings.value.hapticsEnabled
                         )
+                        refreshMonthlyReport()
+                        IntizomWidgetProvider.refreshAllWidgets(app)
                         _feedbackEvents.tryEmit(
-                            FeedbackEvent.InfoMessage("Fokus sessiyasi yakunlandi! Barakalla!")
+                            FeedbackEvent.InfoMessage("🎯 Fokus sessiyasi yakunlandi! +10 bonus ball!")
                         )
                     }
                 }

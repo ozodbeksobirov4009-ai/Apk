@@ -10,6 +10,7 @@ import com.example.data.local.DayNoteEntity
 import com.example.data.local.EarnedBadgeEntity
 import com.example.data.local.ScheduleTemplateEntity
 import com.example.data.local.SeedScheduleFactory
+import com.example.data.local.SelfControlLogEntity
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.UserProfilePrefs
 import com.example.domain.AppBadges
@@ -17,6 +18,7 @@ import com.example.domain.CompletionResult
 import com.example.domain.MonthlyReportSummary
 import com.example.domain.MoodType
 import com.example.domain.ScoringEngine
+import com.example.domain.SelfControlType
 import com.example.domain.SoundPreference
 import com.example.domain.TaskCategory
 import com.example.domain.TaskStatus
@@ -45,6 +47,7 @@ class IntizomRepository(
     private val dailySummaryDao = db.dailySummaryDao()
     private val dailyReportDao = db.dailyReportDao()
     private val badgeAndBonusDao = db.badgeAndBonusDao()
+    private val selfControlDao = db.selfControlDao()
 
     val profileFlow: Flow<UserProfilePrefs> = prefs.profileFlow
     val settingsFlow: Flow<AppSettingsPrefs> = prefs.settingsFlow
@@ -52,12 +55,17 @@ class IntizomRepository(
     val allReportsFlow: Flow<List<DailyReportEntity>> = dailyReportDao.observeAllReports()
     val earnedBadgesFlow: Flow<List<EarnedBadgeEntity>> = badgeAndBonusDao.observeBadges()
     val bonusHistoryFlow: Flow<List<BonusHistoryEntity>> = badgeAndBonusDao.observeBonuses()
+    val allSelfControlLogsFlow: Flow<List<SelfControlLogEntity>> = selfControlDao.observeAllLogs()
+
+    fun observeSelfControlLogsForDate(dateIso: String): Flow<List<SelfControlLogEntity>> =
+        selfControlDao.observeLogsForDate(dateIso)
 
     val totalPointsFlow: Flow<Int> = combine(
         dailySummaryDao.observeAllSummaries(),
-        badgeAndBonusDao.observeTotalBonusPoints()
-    ) { summaries, bonusPoints ->
-        (summaries.sumOf { it.totalDayScore } + bonusPoints).coerceAtLeast(0)
+        badgeAndBonusDao.observeTotalBonusPoints(),
+        selfControlDao.observeTotalDelta()
+    ) { summaries, bonusPoints, selfControlDelta ->
+        (summaries.sumOf { it.totalDayScore } + bonusPoints + selfControlDelta).coerceAtLeast(0)
     }
 
     fun observeTemplatesForDay(dayOfWeek: Int): Flow<List<ScheduleTemplateEntity>> =
@@ -146,7 +154,7 @@ class IntizomRepository(
         recomputeDailySummary(task.dateIso)
     }
 
-    suspend fun skipTask(taskId: Long): CompletionResult = withContext(Dispatchers.IO) {
+    suspend fun skipTask(taskId: Long, reason: String = ""): CompletionResult = withContext(Dispatchers.IO) {
         val task = dailyTaskDao.getTaskById(taskId) ?: return@withContext ScoringEngine.evaluateSkip()
         val result = ScoringEngine.evaluateSkip()
         val now = LocalTime.now()
@@ -159,8 +167,65 @@ class IntizomRepository(
                 delayMinutes = result.delayMinutes
             )
         )
+        if (reason.isNotBlank()) {
+            selfControlDao.insert(
+                SelfControlLogEntity(
+                    dateIso = task.dateIso,
+                    type = SelfControlType.SKIP_REASON.name,
+                    note = "${task.title}: ${reason.trim()}",
+                    pointsDelta = 0
+                )
+            )
+        }
         recomputeDailySummary(task.dateIso)
         result
+    }
+
+    suspend fun logSelfControl(
+        dateIso: String,
+        type: SelfControlType,
+        note: String = ""
+    ): Int = withContext(Dispatchers.IO) {
+        selfControlDao.insert(
+            SelfControlLogEntity(
+                dateIso = dateIso,
+                type = type.name,
+                note = note.trim().ifBlank { type.titleUz },
+                pointsDelta = type.pointsDelta
+            )
+        )
+        val allLogs = selfControlDao.getAllLogsOnce()
+        val positiveCount = allLogs.count {
+            it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
+        }
+        if (positiveCount >= 10) {
+            badgeAndBonusDao.insertBadge(
+                EarnedBadgeEntity(AppBadges.SELF_CONTROL.id, System.currentTimeMillis(), dateIso)
+            )
+        }
+        evaluateBadgesAndPeriodBonuses(LocalDate.parse(dateIso))
+        type.pointsDelta
+    }
+
+    suspend fun recordFocusSessionCompleted(taskTitle: String): Int = withContext(Dispatchers.IO) {
+        val totalSessions = prefs.incrementFocusSessions()
+        val todayIso = LocalDate.now().toString()
+        val bonusPoints = 10
+        selfControlDao.insert(
+            SelfControlLogEntity(
+                dateIso = todayIso,
+                type = SelfControlType.BEAT_LAZINESS.name,
+                note = "Fokus sessiyasi: ${taskTitle.trim().ifBlank { "Chuqur diqqat" }} (+10)",
+                pointsDelta = bonusPoints
+            )
+        )
+        if (totalSessions >= 5) {
+            badgeAndBonusDao.insertBadge(
+                EarnedBadgeEntity(AppBadges.IRON_FOCUS.id, System.currentTimeMillis(), todayIso)
+            )
+        }
+        evaluateBadgesAndPeriodBonuses(LocalDate.now())
+        totalSessions
     }
 
     suspend fun updateMorningGoal(dateIso: String, goal: String) = withContext(Dispatchers.IO) {
@@ -414,8 +479,11 @@ class IntizomRepository(
             }
         }
 
-        // 7. Level badges
-        val totalPts = summaries.sumOf { it.totalDayScore } + badgeAndBonusDao.getTotalBonusPointsOnce()
+        // 7. Level badges (including self-control delta)
+        val selfControlDelta = selfControlDao.getTotalDeltaOnce()
+        val totalPts = summaries.sumOf { it.totalDayScore } +
+            badgeAndBonusDao.getTotalBonusPointsOnce() +
+            selfControlDelta
         if (totalPts >= 3000) {
             badgeAndBonusDao.insertBadge(
                 EarnedBadgeEntity(AppBadges.LEVEL_CHAMPION.id, System.currentTimeMillis(), dateIso)
@@ -461,6 +529,7 @@ class IntizomRepository(
         )
         val allSummaries = dailySummaryDao.getAllSummariesOnce().sortedBy { it.dateIso }
         val bonusTotal = badgeAndBonusDao.getTotalBonusPointsOnce()
+        val selfControlTotal = selfControlDao.getTotalDeltaOnce()
 
         val totalPoints = summaries.sumOf { it.totalDayScore }
         val avgDaily = if (summaries.isEmpty()) 0.0 else totalPoints.toDouble() / summaries.size
@@ -477,7 +546,7 @@ class IntizomRepository(
         val bestTask = completedGroups.maxByOrNull { it.value }?.key ?: "Hali yo'q"
 
         val pointsBeforeMonth = allSummaries.filter { it.dateIso < yearMonth.atDay(1).toString() }.sumOf { it.totalDayScore }
-        val pointsEndOfMonth = (pointsBeforeMonth + totalPoints + bonusTotal).coerceAtLeast(0)
+        val pointsEndOfMonth = (pointsBeforeMonth + totalPoints + bonusTotal + selfControlTotal).coerceAtLeast(0)
 
         val uzLocale = Locale("uz", "UZ")
         val monthName = yearMonth.month.getDisplayName(TextStyle.FULL, uzLocale).replaceFirstChar { it.uppercase() }
@@ -512,17 +581,20 @@ class IntizomRepository(
         val reports = dailyReportDao.getAllReportsOnce()
         val badges = badgeAndBonusDao.getBadgesOnce()
         val bonuses = badgeAndBonusDao.getAllBonusesOnce()
+        val selfControlLogs = selfControlDao.getAllLogsOnce()
 
         JSONObject().apply {
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
             put("profile", JSONObject().apply {
                 put("name", profile.name)
                 put("age", profile.age)
                 put("mainGoal", profile.mainGoal)
+                put("disciplineOath", profile.disciplineOath)
                 put("avatarUri", profile.avatarUri)
                 put("startDateIso", profile.startDateIso)
                 put("challengeStartDateIso", profile.challengeStartDateIso)
+                put("focusSessionsCompleted", profile.focusSessionsCompleted)
             })
             put("settings", JSONObject().apply {
                 put("themePreference", settings.themePreference.name)
@@ -530,6 +602,8 @@ class IntizomRepository(
                 put("waterRemindersEnabled", settings.waterRemindersEnabled)
                 put("soundPreference", settings.soundPreference.name)
                 put("hapticsEnabled", settings.hapticsEnabled)
+                put("snowfallEnabled", settings.snowfallEnabled)
+                put("strictModeEnabled", settings.strictModeEnabled)
             })
             put("templates", JSONArray().apply {
                 templates.forEach { t ->
@@ -622,6 +696,17 @@ class IntizomRepository(
                     })
                 }
             })
+            put("selfControlLogs", JSONArray().apply {
+                selfControlLogs.forEach { lg ->
+                    put(JSONObject().apply {
+                        put("dateIso", lg.dateIso)
+                        put("type", lg.type)
+                        put("note", lg.note)
+                        put("pointsDelta", lg.pointsDelta)
+                        put("createdAtMillis", lg.createdAtMillis)
+                    })
+                }
+            })
         }.toString(2)
     }
 
@@ -635,16 +720,29 @@ class IntizomRepository(
                 name = pObj.optString("name", "Foydalanuvchi"),
                 age = pObj.optInt("age", 18),
                 mainGoal = pObj.optString("mainGoal", ""),
+                disciplineOath = pObj.optString(
+                    "disciplineOath",
+                    "Bugun bahona emas, natija yarataman. Vaqtim — eng qimmat boyligim."
+                ),
                 avatarUri = pObj.optString("avatarUri", ""),
                 startDateIso = pObj.optString("startDateIso", LocalDate.now().toString()),
-                challengeStartDateIso = pObj.optString("challengeStartDateIso", LocalDate.now().toString())
+                challengeStartDateIso = pObj.optString("challengeStartDateIso", LocalDate.now().toString()),
+                focusSessionsCompleted = pObj.optInt("focusSessionsCompleted", 0)
             )
+            val themePref = runCatching {
+                ThemePreference.valueOf(sObj.optString("themePreference", ThemePreference.WINTER_DARK.name))
+            }.getOrDefault(ThemePreference.WINTER_DARK)
+            val soundPref = runCatching {
+                SoundPreference.valueOf(sObj.optString("soundPreference", SoundPreference.CHIME.name))
+            }.getOrDefault(SoundPreference.CHIME)
             val settings = AppSettingsPrefs(
-                themePreference = ThemePreference.valueOf(sObj.optString("themePreference", ThemePreference.SYSTEM.name)),
+                themePreference = themePref,
                 notificationsEnabled = sObj.optBoolean("notificationsEnabled", true),
                 waterRemindersEnabled = sObj.optBoolean("waterRemindersEnabled", true),
-                soundPreference = SoundPreference.valueOf(sObj.optString("soundPreference", SoundPreference.CHIME.name)),
-                hapticsEnabled = sObj.optBoolean("hapticsEnabled", true)
+                soundPreference = soundPref,
+                hapticsEnabled = sObj.optBoolean("hapticsEnabled", true),
+                snowfallEnabled = sObj.optBoolean("snowfallEnabled", true),
+                strictModeEnabled = sObj.optBoolean("strictModeEnabled", true)
             )
             prefs.setAllFromBackup(profile, settings)
 
@@ -759,6 +857,22 @@ class IntizomRepository(
             }
             badgeAndBonusDao.clearBonuses()
             if (bonuses.isNotEmpty()) badgeAndBonusDao.insertAllBonuses(bonuses)
+
+            val selfControlArr = root.optJSONArray("selfControlLogs")
+            if (selfControlArr != null) {
+                val logs = (0 until selfControlArr.length()).map { i ->
+                    val o = selfControlArr.getJSONObject(i)
+                    SelfControlLogEntity(
+                        dateIso = o.getString("dateIso"),
+                        type = o.optString("type", SelfControlType.PHONE_AWAY.name),
+                        note = o.optString("note", ""),
+                        pointsDelta = o.optInt("pointsDelta", 0),
+                        createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                    )
+                }
+                selfControlDao.clearAll()
+                if (logs.isNotEmpty()) selfControlDao.insertAll(logs)
+            }
 
             ensureTasksForDate(LocalDate.now())
             true

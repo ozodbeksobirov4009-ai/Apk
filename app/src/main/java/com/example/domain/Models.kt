@@ -31,9 +31,30 @@ enum class MoodType(val emoji: String, val labelUz: String) {
 }
 
 enum class ThemePreference(val labelUz: String) {
-    SYSTEM("Tizim bo'yicha"),
-    LIGHT("Yorug' rejim"),
-    DARK("Tungi rejim")
+    SYSTEM("Tizim"),
+    LIGHT("Yorug'"),
+    DARK("Tungi"),
+    WINTER_LIGHT("Qishki Tong"),
+    WINTER_DARK("Qishki Tun")
+}
+
+enum class TaskFilter(val labelUz: String) {
+    ALL("Barchasi"),
+    PENDING("Kutayapti"),
+    DONE("Bajarildi"),
+    MISSED("Kech/O'tkazildi")
+}
+
+enum class SelfControlType(
+    val titleUz: String,
+    val emoji: String,
+    val pointsDelta: Int,
+    val isPositive: Boolean
+) {
+    PHONE_AWAY("Telefonni chetga qo'ydim", "📵", 5, true),
+    BEAT_LAZINESS("Yalqovlikni yengdim", "❄️", 5, true),
+    DISTRACTED("Chalg'ib qoldim", "⚠️", -10, false),
+    SKIP_REASON("Sababli o'tkazish", "📝", 0, false)
 }
 
 enum class SoundPreference(val labelUz: String) {
@@ -120,6 +141,19 @@ object AppBadges {
         emoji = "⚡"
     )
 
+    val IRON_FOCUS = BadgeDefinition(
+        id = "iron_focus",
+        titleUz = "Fokus Ustasi",
+        descriptionUz = "5 marta to'liq Fokus sessiyasini tugatish",
+        emoji = "🎯"
+    )
+    val SELF_CONTROL = BadgeDefinition(
+        id = "self_control_10",
+        titleUz = "Nafs Ustidan G'alaba",
+        descriptionUz = "10 marta chalg'ishni yengish (+5 ball)",
+        emoji = "🛡️"
+    )
+
     val allBadges = listOf(
         FIRST_DAY,
         GOLDEN_BADGE,
@@ -127,6 +161,8 @@ object AppBadges {
         PRAYER_GUARDIAN,
         WEEKLY_MASTER,
         CHALLENGE_30,
+        IRON_FOCUS,
+        SELF_CONTROL,
         LEVEL_CHAMPION,
         LEVEL_LEGEND
     )
