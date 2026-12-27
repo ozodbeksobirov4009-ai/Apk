@@ -228,6 +228,20 @@ class IntizomRepository(
         totalSessions
     }
 
+    suspend fun recordYouTubeViolation(reason: String, penaltyPoints: Int) = withContext(Dispatchers.IO) {
+        val todayIso = LocalDate.now().toString()
+        val safePenalty = kotlin.math.abs(penaltyPoints).coerceIn(5, 200)
+        selfControlDao.insert(
+            SelfControlLogEntity(
+                dateIso = todayIso,
+                type = SelfControlType.YOUTUBE_VIOLATION.name,
+                note = reason.trim().ifBlank { "YouTube bloklandi" },
+                pointsDelta = -safePenalty
+            )
+        )
+        evaluateBadgesAndPeriodBonuses(LocalDate.now())
+    }
+
     suspend fun updateMorningGoal(dateIso: String, goal: String) = withContext(Dispatchers.IO) {
         val existing = dailySummaryDao.getSummaryForDateOnce(dateIso) ?: DailySummaryEntity(dateIso = dateIso)
         dailySummaryDao.upsert(existing.copy(morningGoal = goal.trim()))
@@ -604,6 +618,8 @@ class IntizomRepository(
                 put("hapticsEnabled", settings.hapticsEnabled)
                 put("snowfallEnabled", settings.snowfallEnabled)
                 put("strictModeEnabled", settings.strictModeEnabled)
+                put("youtubeBlockerEnabled", settings.youtubeBlockerEnabled)
+                put("youtubePenaltyPoints", settings.youtubePenaltyPoints)
             })
             put("templates", JSONArray().apply {
                 templates.forEach { t ->
@@ -742,7 +758,9 @@ class IntizomRepository(
                 soundPreference = soundPref,
                 hapticsEnabled = sObj.optBoolean("hapticsEnabled", true),
                 snowfallEnabled = sObj.optBoolean("snowfallEnabled", true),
-                strictModeEnabled = sObj.optBoolean("strictModeEnabled", true)
+                strictModeEnabled = sObj.optBoolean("strictModeEnabled", true),
+                youtubeBlockerEnabled = sObj.optBoolean("youtubeBlockerEnabled", true),
+                youtubePenaltyPoints = sObj.optInt("youtubePenaltyPoints", 30).coerceIn(5, 200)
             )
             prefs.setAllFromBackup(profile, settings)
 

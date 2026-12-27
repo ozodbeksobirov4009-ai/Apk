@@ -396,6 +396,28 @@ class IntizomViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setYoutubeBlockerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.prefs.setYoutubeBlockerEnabled(enabled)
+            SoundAndHapticHelper.triggerClickHaptic(app, settings.value.hapticsEnabled)
+            _feedbackEvents.tryEmit(
+                FeedbackEvent.InfoMessage(
+                    if (enabled) "🛡️ YouTube bloklovchi yoqildi" else "YouTube bloklovchi vaqtincha o'chirildi"
+                )
+            )
+        }
+    }
+
+    fun setYoutubePenaltyPoints(points: Int) {
+        viewModelScope.launch {
+            repo.prefs.setYoutubePenaltyPoints(points)
+            SoundAndHapticHelper.triggerClickHaptic(app, settings.value.hapticsEnabled)
+            _feedbackEvents.tryEmit(
+                FeedbackEvent.InfoMessage("YouTube jarimasi -$points ball qilib belgilandi")
+            )
+        }
+    }
+
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repo.prefs.setNotificationsEnabled(enabled)

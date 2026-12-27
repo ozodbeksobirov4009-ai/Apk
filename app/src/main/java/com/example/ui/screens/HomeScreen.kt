@@ -77,9 +77,14 @@ import com.example.domain.TaskFilter
 import com.example.domain.TaskStatus
 import com.example.domain.dayOfWeekNameUz
 import com.example.domain.formatTimeRange
+import androidx.compose.ui.platform.LocalContext
+import com.example.blocker.YouTubeBlockerUtils
 import com.example.ui.components.DisciplineProgressRing
 import com.example.ui.components.TaskChecklistCard
+import com.example.ui.components.YouTubeGuardHomeCard
+import com.example.ui.components.YouTubePermissionDisclosureDialog
 import com.example.ui.components.frostBorderStroke
+import com.example.ui.components.rememberYouTubeBlockerPermissionGranted
 import com.example.ui.theme.IntizomGold
 import com.example.ui.theme.IntizomGreen
 import com.example.ui.theme.IntizomIceCyan
@@ -98,6 +103,8 @@ fun HomeScreen(
     streakDays: Int,
     snowfallEnabled: Boolean,
     strictModeEnabled: Boolean,
+    youtubeBlockerEnabled: Boolean,
+    youtubePenaltyPoints: Int,
     todaySummary: DailySummaryEntity?,
     todayTasks: List<DailyTaskRecordEntity>,
     todaySelfControlLogs: List<SelfControlLogEntity>,
@@ -473,13 +480,46 @@ fun HomeScreen(
                 }
             }
 
+            // Anti-YouTube Guard Status Card
+            item {
+                val context = LocalContext.current
+                val ytPermissionGranted = rememberYouTubeBlockerPermissionGranted()
+                val blockedToday = todaySelfControlLogs.count {
+                    it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                }
+                var showYtDisclosure by remember { mutableStateOf(false) }
+
+                YouTubeGuardHomeCard(
+                    permissionGranted = ytPermissionGranted,
+                    blockerEnabled = youtubeBlockerEnabled,
+                    penaltyPoints = youtubePenaltyPoints,
+                    blockedTodayCount = blockedToday,
+                    onRequestPermission = { showYtDisclosure = true },
+                    onOpenSettings = onOpenSettings
+                )
+
+                if (showYtDisclosure) {
+                    YouTubePermissionDisclosureDialog(
+                        penaltyPoints = youtubePenaltyPoints,
+                        onConfirmOpenSettings = {
+                            showYtDisclosure = false
+                            YouTubeBlockerUtils.openAccessibilitySettings(context)
+                        },
+                        onOpenAppInfo = {
+                            YouTubeBlockerUtils.openAppInfoSettings(context)
+                        },
+                        onDismiss = { showYtDisclosure = false }
+                    )
+                }
+            }
+
             // NEW: Self-Control / Anti-Distraction Tracker
             item {
                 val victoriesToday = todaySelfControlLogs.count {
                     it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
                 }
                 val slipsToday = todaySelfControlLogs.count {
-                    it.type == SelfControlType.DISTRACTED.name
+                    it.type == SelfControlType.DISTRACTED.name || it.type == SelfControlType.YOUTUBE_VIOLATION.name
                 }
                 val deltaToday = todaySelfControlLogs.sumOf { it.pointsDelta }
 

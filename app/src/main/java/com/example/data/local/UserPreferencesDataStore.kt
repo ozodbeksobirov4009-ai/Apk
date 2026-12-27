@@ -35,7 +35,9 @@ data class AppSettingsPrefs(
     val soundPreference: SoundPreference = SoundPreference.CHIME,
     val hapticsEnabled: Boolean = true,
     val snowfallEnabled: Boolean = true,
-    val strictModeEnabled: Boolean = true
+    val strictModeEnabled: Boolean = true,
+    val youtubeBlockerEnabled: Boolean = true,
+    val youtubePenaltyPoints: Int = 30
 )
 
 class UserPreferencesDataStore(private val context: Context) {
@@ -57,6 +59,8 @@ class UserPreferencesDataStore(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("settings_haptics_enabled")
         val SNOWFALL_ENABLED = booleanPreferencesKey("settings_snowfall_enabled")
         val STRICT_MODE_ENABLED = booleanPreferencesKey("settings_strict_mode_enabled")
+        val YOUTUBE_BLOCKER_ENABLED = booleanPreferencesKey("settings_youtube_blocker_enabled")
+        val YOUTUBE_PENALTY_POINTS = intPreferencesKey("settings_youtube_penalty_points")
 
         fun lastMsgIndex(categoryKey: String) = intPreferencesKey("last_msg_idx_$categoryKey")
     }
@@ -90,7 +94,9 @@ class UserPreferencesDataStore(private val context: Context) {
             soundPreference = sound,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             snowfallEnabled = prefs[Keys.SNOWFALL_ENABLED] ?: true,
-            strictModeEnabled = prefs[Keys.STRICT_MODE_ENABLED] ?: true
+            strictModeEnabled = prefs[Keys.STRICT_MODE_ENABLED] ?: true,
+            youtubeBlockerEnabled = prefs[Keys.YOUTUBE_BLOCKER_ENABLED] ?: true,
+            youtubePenaltyPoints = (prefs[Keys.YOUTUBE_PENALTY_POINTS] ?: 30).coerceIn(5, 200)
         )
     }
 
@@ -163,6 +169,14 @@ class UserPreferencesDataStore(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[Keys.STRICT_MODE_ENABLED] = enabled }
     }
 
+    suspend fun setYoutubeBlockerEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.YOUTUBE_BLOCKER_ENABLED] = enabled }
+    }
+
+    suspend fun setYoutubePenaltyPoints(points: Int) {
+        context.dataStore.edit { prefs -> prefs[Keys.YOUTUBE_PENALTY_POINTS] = points.coerceIn(5, 200) }
+    }
+
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[Keys.HAPTICS_ENABLED] = enabled }
     }
@@ -198,6 +212,8 @@ class UserPreferencesDataStore(private val context: Context) {
             prefs[Keys.HAPTICS_ENABLED] = settings.hapticsEnabled
             prefs[Keys.SNOWFALL_ENABLED] = settings.snowfallEnabled
             prefs[Keys.STRICT_MODE_ENABLED] = settings.strictModeEnabled
+            prefs[Keys.YOUTUBE_BLOCKER_ENABLED] = settings.youtubeBlockerEnabled
+            prefs[Keys.YOUTUBE_PENALTY_POINTS] = settings.youtubePenaltyPoints.coerceIn(5, 200)
         }
     }
 }

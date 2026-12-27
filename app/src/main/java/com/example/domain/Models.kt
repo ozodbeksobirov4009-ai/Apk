@@ -54,7 +54,8 @@ enum class SelfControlType(
     PHONE_AWAY("Telefonni chetga qo'ydim", "📵", 5, true),
     BEAT_LAZINESS("Yalqovlikni yengdim", "❄️", 5, true),
     DISTRACTED("Chalg'ib qoldim", "⚠️", -10, false),
-    SKIP_REASON("Sababli o'tkazish", "📝", 0, false)
+    SKIP_REASON("Sababli o'tkazish", "📝", 0, false),
+    YOUTUBE_VIOLATION("YouTube qoidabuzarligi", "🚫", -30, false)
 }
 
 enum class SoundPreference(val labelUz: String) {

@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">INTIZOM</string>
     <string name="widget_description">Bugungi kunlik intizom progressi va keyingi vazifa</string>
+    <string name="accessibility_service_name">INTIZOM — YouTube Bloklovchi</string>
+    <string name="accessibility_service_description">Faqat YouTube ilovasi va brauzerdagi youtube.com yoki youtu.be saytlarini aniqlab, foydalanuvchini chalg\'ishdan himoyalash (yopish va jarima yozish) uchun ishlatiladi. Shaxsiy ma\'lumotlar saqlanmaydi va hech qayerga yuborilmaydi.</string>
 </resources>
+

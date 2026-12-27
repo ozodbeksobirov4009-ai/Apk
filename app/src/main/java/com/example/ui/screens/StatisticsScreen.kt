@@ -256,12 +256,18 @@ fun StatisticsScreen(
                     it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
                 }
                 val slips = allSelfControlLogs.count {
-                    it.type == SelfControlType.DISTRACTED.name
+                    it.type == SelfControlType.DISTRACTED.name || it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                }
+                val ytBlocks = allSelfControlLogs.count {
+                    it.type == SelfControlType.YOUTUBE_VIOLATION.name
                 }
                 val netDelta = allSelfControlLogs.sumOf { it.pointsDelta }
                 val recentReasons = allSelfControlLogs
-                    .filter { it.type == SelfControlType.SKIP_REASON.name }
-                    .take(2)
+                    .filter {
+                        it.type == SelfControlType.SKIP_REASON.name ||
+                            it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                    }
+                    .take(3)
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -299,7 +305,15 @@ fun StatisticsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("G'alabalar: $victories", style = MaterialTheme.typography.bodyMedium, color = IntizomGreen, fontWeight = FontWeight.SemiBold)
-                            Text("Chalg'ishlar: $slips", style = MaterialTheme.typography.bodyMedium, color = IntizomRed, fontWeight = FontWeight.SemiBold)
+                            Text("Chalg'ish: $slips", style = MaterialTheme.typography.bodyMedium, color = IntizomRed, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (ytBlocks > 0) {
+                            Text(
+                                text = "🚫 YouTube bloklandi: $ytBlocks marta",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = IntizomRed,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                         if (recentReasons.isNotEmpty()) {
                             Text(

@@ -38,7 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -52,10 +54,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.blocker.YouTubeBlockerUtils
 import com.example.notifications.NotificationHelper
 import com.example.ui.FeedbackEvent
 import com.example.ui.IntizomViewModel
 import com.example.ui.components.SnowfallOverlay
+import com.example.ui.components.YouTubeViolationAlertDialog
 import com.example.ui.screens.ChallengeScreen
 import com.example.ui.screens.DailyReportScreen
 import com.example.ui.screens.FocusModeScreen
@@ -84,13 +88,41 @@ private data class BottomTabItem(
     val unselectedIcon: ImageVector
 )
 
+data class YouTubeBlockAlertState(
+    val reason: String,
+    val penaltyPoints: Int
+)
+
 class MainActivity : ComponentActivity() {
+    private val youtubeBlockAlert = mutableStateOf<YouTubeBlockAlertState?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleIncomingBlockIntent(intent)
         val initialTab = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
         setContent {
-            IntizomRootApp(initialTab = initialTab)
+            IntizomRootApp(
+                initialTab = initialTab,
+                youtubeBlockAlert = youtubeBlockAlert.value,
+                onDismissYouTubeBlockAlert = { youtubeBlockAlert.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingBlockIntent(intent)
+    }
+
+    private fun handleIncomingBlockIntent(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(YouTubeBlockerUtils.EXTRA_YOUTUBE_BLOCKED, false) == true) {
+            val reason = intent.getStringExtra(YouTubeBlockerUtils.EXTRA_BLOCK_REASON)
+                ?: "YouTube ilovasi yoki sayti ochildi"
+            val penalty = intent.getIntExtra(YouTubeBlockerUtils.EXTRA_BLOCK_PENALTY, 30)
+            youtubeBlockAlert.value = YouTubeBlockAlertState(reason, penalty)
+            intent.removeExtra(YouTubeBlockerUtils.EXTRA_YOUTUBE_BLOCKED)
         }
     }
 }
@@ -98,6 +130,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun IntizomRootApp(
     initialTab: String? = null,
+    youtubeBlockAlert: YouTubeBlockAlertState? = null,
+    onDismissYouTubeBlockAlert: () -> Unit = {},
     viewModel: IntizomViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -249,6 +283,8 @@ fun IntizomRootApp(
                             streakDays = streakDays,
                             snowfallEnabled = settings.snowfallEnabled,
                             strictModeEnabled = settings.strictModeEnabled,
+                            youtubeBlockerEnabled = settings.youtubeBlockerEnabled,
+                            youtubePenaltyPoints = settings.youtubePenaltyPoints,
                             todaySummary = todaySummary,
                             todayTasks = todayTasks,
                             todaySelfControlLogs = todaySelfControlLogs,
@@ -328,6 +364,8 @@ fun IntizomRootApp(
                             onSetTheme = viewModel::setThemePreference,
                             onSetSnowfall = viewModel::setSnowfallEnabled,
                             onSetStrictMode = viewModel::setStrictModeEnabled,
+                            onSetYoutubeBlockerEnabled = viewModel::setYoutubeBlockerEnabled,
+                            onSetYoutubePenaltyPoints = viewModel::setYoutubePenaltyPoints,
                             onSetNotifications = viewModel::setNotificationsEnabled,
                             onSetWaterReminders = viewModel::setWaterRemindersEnabled,
                             onSetSound = viewModel::setSoundPreference,
@@ -368,6 +406,14 @@ fun IntizomRootApp(
                 SnowfallOverlay(
                     enabled = settings.snowfallEnabled,
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            if (youtubeBlockAlert != null) {
+                YouTubeViolationAlertDialog(
+                    reason = youtubeBlockAlert.reason,
+                    penaltyPoints = youtubeBlockAlert.penaltyPoints,
+                    onDismiss = onDismissYouTubeBlockAlert
                 )
             }
         }

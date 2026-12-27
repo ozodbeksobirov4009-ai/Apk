@@ -24,12 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestorePage
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,19 +48,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.blocker.YouTubeBlockerUtils
 import com.example.data.local.AppSettingsPrefs
 import com.example.domain.SoundPreference
 import com.example.domain.ThemePreference
+import com.example.ui.components.YouTubePermissionDisclosureDialog
 import com.example.ui.components.frostBorderStroke
+import com.example.ui.components.rememberYouTubeBlockerPermissionGranted
 import com.example.ui.theme.IntizomGreen
 import com.example.ui.theme.IntizomIceCyan
+import com.example.ui.theme.IntizomRed
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -68,6 +79,8 @@ fun SettingsScreen(
     onSetTheme: (ThemePreference) -> Unit,
     onSetSnowfall: (Boolean) -> Unit,
     onSetStrictMode: (Boolean) -> Unit,
+    onSetYoutubeBlockerEnabled: (Boolean) -> Unit,
+    onSetYoutubePenaltyPoints: (Int) -> Unit,
     onSetNotifications: (Boolean) -> Unit,
     onSetWaterReminders: (Boolean) -> Unit,
     onSetSound: (SoundPreference) -> Unit,
@@ -81,6 +94,8 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val ytPermissionGranted = rememberYouTubeBlockerPermissionGranted()
+    var showYtDisclosure by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -238,6 +253,109 @@ fun SettingsScreen(
                                     checked = settings.strictModeEnabled,
                                     onCheckedChange = onSetStrictMode,
                                     modifier = Modifier.testTag("switch_strict_mode")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // YouTube Blocker & Phone Control Permission
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        border = frostBorderStroke(isHighlighted = true),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Block,
+                                        contentDescription = null,
+                                        tint = if (ytPermissionGranted) IntizomGreen else IntizomRed
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        "YouTube Bloklovchi (Ilova + Sayt)",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                                Surface(
+                                    color = (if (ytPermissionGranted) IntizomGreen else IntizomRed).copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (ytPermissionGranted) "Ruhsat bor" else "Ruhsat yo'q",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (ytPermissionGranted) IntizomGreen else IntizomRed,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "YouTube ilovasi (shu jumladan Music/Kids/ReVanced) va brauzerlarda youtube.com / youtu.be ochilsa, darhol chiqarib yuboradi va jarima soladi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Bloklashni yoqish", style = MaterialTheme.typography.bodyLarge)
+                                Switch(
+                                    checked = settings.youtubeBlockerEnabled,
+                                    onCheckedChange = onSetYoutubeBlockerEnabled,
+                                    modifier = Modifier.testTag("switch_youtube_blocker")
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    "Har bir kirish uchun jarima:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(15, 30, 50, 100).forEach { pts ->
+                                        FilterChip(
+                                            selected = settings.youtubePenaltyPoints == pts,
+                                            onClick = { onSetYoutubePenaltyPoints(pts) },
+                                            label = { Text("-$pts ball") },
+                                            modifier = Modifier.testTag("yt_penalty_$pts")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { showYtDisclosure = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (ytPermissionGranted) MaterialTheme.colorScheme.primary else IntizomRed
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_youtube_permission_button")
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (ytPermissionGranted) "Telefon boshqaruvi sozlamalarini ko'rish"
+                                    else "Telefon boshqaruviga ruhsat berish"
                                 )
                             }
                         }
@@ -452,5 +570,19 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showYtDisclosure) {
+        YouTubePermissionDisclosureDialog(
+            penaltyPoints = settings.youtubePenaltyPoints,
+            onConfirmOpenSettings = {
+                showYtDisclosure = false
+                YouTubeBlockerUtils.openAccessibilitySettings(context)
+            },
+            onOpenAppInfo = {
+                YouTubeBlockerUtils.openAppInfoSettings(context)
+            },
+            onDismiss = { showYtDisclosure = false }
+        )
     }
 }

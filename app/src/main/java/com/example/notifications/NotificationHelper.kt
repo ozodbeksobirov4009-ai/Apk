@@ -152,6 +152,24 @@ object NotificationHelper {
         )
     }
 
+    fun showYouTubeBlockedWarning(
+        context: Context,
+        reason: String,
+        penaltyPoints: Int
+    ) {
+        if (!hasNotificationPermission(context)) return
+        val title = "🚫 YouTube bloklandi! Jarima: -$penaltyPoints ball"
+        val body = "$reason. Intizom uchun YouTube yopildi va -$penaltyPoints ball chegirildi. Vazifangizga qayting!"
+        postNotification(
+            context = context,
+            notificationId = 9950,
+            channelId = CHANNEL_PENALTIES,
+            title = title,
+            body = body,
+            openTab = "home"
+        )
+    }
+
     private fun postNotification(
         context: Context,
         notificationId: Int,
