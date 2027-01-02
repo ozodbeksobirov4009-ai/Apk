@@ -487,6 +487,9 @@ fun HomeScreen(
                 val blockedToday = todaySelfControlLogs.count {
                     it.type == SelfControlType.YOUTUBE_VIOLATION.name
                 }
+                val adultBlockedToday = todaySelfControlLogs.count {
+                    it.type == SelfControlType.ADULT_SITE_VIOLATION.name
+                }
                 var showYtDisclosure by remember { mutableStateOf(false) }
 
                 YouTubeGuardHomeCard(
@@ -494,6 +497,7 @@ fun HomeScreen(
                     blockerEnabled = youtubeBlockerEnabled,
                     penaltyPoints = youtubePenaltyPoints,
                     blockedTodayCount = blockedToday,
+                    adultBlockedTodayCount = adultBlockedToday,
                     onRequestPermission = { showYtDisclosure = true },
                     onOpenSettings = onOpenSettings
                 )
@@ -519,7 +523,9 @@ fun HomeScreen(
                     it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
                 }
                 val slipsToday = todaySelfControlLogs.count {
-                    it.type == SelfControlType.DISTRACTED.name || it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                    it.type == SelfControlType.DISTRACTED.name ||
+                        it.type == SelfControlType.YOUTUBE_VIOLATION.name ||
+                        it.type == SelfControlType.ADULT_SITE_VIOLATION.name
                 }
                 val deltaToday = todaySelfControlLogs.sumOf { it.pointsDelta }
 

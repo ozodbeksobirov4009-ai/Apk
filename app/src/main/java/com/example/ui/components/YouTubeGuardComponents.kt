@@ -73,15 +73,15 @@ fun YouTubeGuardHomeCard(
     blockerEnabled: Boolean,
     penaltyPoints: Int,
     blockedTodayCount: Int,
+    adultBlockedTodayCount: Int = 0,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isActive = permissionGranted && blockerEnabled
     val accentColor = when {
-        isActive -> IntizomGreen
-        !permissionGranted -> IntizomRed
-        else -> IntizomGold
+        permissionGranted -> IntizomGreen
+        else -> IntizomRed
     }
 
     Card(
@@ -89,7 +89,7 @@ fun YouTubeGuardHomeCard(
             .fillMaxWidth()
             .testTag("youtube_guard_home_card"),
         shape = RoundedCornerShape(20.dp),
-        border = frostBorderStroke(isHighlighted = !permissionGranted || isActive),
+        border = frostBorderStroke(isHighlighted = !permissionGranted || permissionGranted),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         onClick = { if (!permissionGranted) onRequestPermission() else onOpenSettings() }
     ) {
@@ -107,14 +107,14 @@ fun YouTubeGuardHomeCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = if (isActive) Icons.Filled.Shield else Icons.Filled.Block,
+                        imageVector = if (permissionGranted) Icons.Filled.Shield else Icons.Filled.Block,
                         contentDescription = null,
                         tint = accentColor,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Anti-YouTube Nazorati",
+                        text = "YouTube va 18+ Himoya",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -126,8 +126,8 @@ fun YouTubeGuardHomeCard(
                     Text(
                         text = when {
                             isActive -> "FAOL • -$penaltyPoints"
-                            !permissionGranted -> "RUHSAT KERAK"
-                            else -> "O'CHIRILGAN"
+                            permissionGranted -> "18+ FAOL"
+                            else -> "RUHSAT KERAK"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = JetBrainsMonoFontFamily,
@@ -138,14 +138,52 @@ fun YouTubeGuardHomeCard(
                 }
             }
 
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = IntizomRed.copy(alpha = 0.13f),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = IntizomRed,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "18+ DOIMIY FAOL",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = IntizomRed
+                        )
+                    }
+                }
+                if (adultBlockedTodayCount > 0) {
+                    Text(
+                        text = "🔞 Bugun: $adultBlockedTodayCount marta",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IntizomRed,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             Text(
                 text = when {
                     !permissionGranted ->
-                        "YouTube ilovasi va brauzerdagi youtube.com saytini bloklash uchun telefon boshqaruviga ruhsat bering."
+                        "YouTube va barcha 18+ saytlarni bloklash uchun telefon boshqaruviga ruhsat bering. 18+ himoya o'chirib bo'lmaydi."
                     isActive ->
-                        "YouTube ilovasi va sayti bloklangan. Bugun bloklandi: $blockedTodayCount marta."
+                        "YouTube (-$penaltyPoints) va 18+ saytlar (-50, doimiy) bloklangan. Bugun YouTube bloklandi: $blockedTodayCount marta."
                     else ->
-                        "Ruhsat berilgan, lekin bloklash vaqtincha o'chirilgan."
+                        "18+ saytlarni bloklash doimiy yoqilgan (-50 ball). YouTube bloklash vaqtincha o'chirilgan."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,11 +224,11 @@ fun YouTubePermissionDisclosureDialog(
                 modifier = Modifier.size(30.dp)
             )
         },
-        title = { Text("YouTube bloklash ruhsati") },
+        title = { Text("YouTube va 18+ bloklash ruhsati") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "INTIZOM YouTube ilovasi va brauzerdagi youtube.com / youtu.be saytlariga kirishni aniqlab, sizni darhol chiqarib yuborishi va -$penaltyPoints ball jarima yozishi uchun «Maxsus imkoniyatlar (Accessibility)» ruhsatini so'raydi.",
+                    text = "INTIZOM YouTube ilovasi, brauzerdagi youtube.com / youtu.be hamda barcha 18+ (nomaqbul) saytlarni aniqlab, sizni darhol chiqarib yuborishi va jarima yozishi (YouTube: -$penaltyPoints ball, 18+: -50 ball) uchun «Maxsus imkoniyatlar (Accessibility)» ruhsatini so'raydi. 18+ himoya ilova ichida doimiy yoqilgan bo'ladi.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
@@ -227,7 +265,7 @@ fun YouTubePermissionDisclosureDialog(
                             )
                         }
                         Text(
-                            text = "1. «Ilova sozlamalari»ni bosing → yuqori o'ngdagi 3 nuqta → «Cheklangan sozlamalarga ruhsat berish».\n2. So'ng Accessibility ro'yxatidan «INTIZOM — YouTube Bloklovchi»ni yoqing.",
+                            text = "1. «Ilova sozlamalari»ni bosing → yuqori o'ngdagi 3 nuqta → «Cheklangan sozlamalarga ruhsat berish».\n2. So'ng Accessibility ro'yxatidan «INTIZOM — YouTube va 18+ Bloklovchi»ni yoqing.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -264,23 +302,30 @@ fun YouTubePermissionDisclosureDialog(
 fun YouTubeViolationAlertDialog(
     reason: String,
     penaltyPoints: Int,
+    isAdultSite: Boolean = false,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Filled.Block,
+                imageVector = if (isAdultSite) Icons.Filled.Lock else Icons.Filled.Block,
                 contentDescription = null,
                 tint = IntizomRed,
                 modifier = Modifier.size(36.dp)
             )
         },
-        title = { Text("YouTube bloklandi!") },
+        title = {
+            Text(if (isAdultSite) "18+ sayt bloklandi!" else "YouTube bloklandi!")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "$reason. Intizom qoidasiga ko'ra siz YouTube'dan chiqarib yuborildingiz.",
+                    text = if (isAdultSite) {
+                        "$reason. Qat'iy intizom qoidasiga ko'ra 18+ saytlar doimiy bloklangan va siz darhol chiqarib yuborildingiz."
+                    } else {
+                        "$reason. Intizom qoidasiga ko'ra siz YouTube'dan chiqarib yuborildingiz."
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
@@ -298,7 +343,11 @@ fun YouTubeViolationAlertDialog(
                     )
                 }
                 Text(
-                    text = "Vaqtingizni qadrlang! Hozirgi vazifangizga qayting.",
+                    text = if (isAdultSite) {
+                        "Irodangizni asrang! Bu himoyani ilova ichidan o'chirib bo'lmaydi."
+                    } else {
+                        "Vaqtingizni qadrlang! Hozirgi vazifangizga qayting."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

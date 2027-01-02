@@ -242,6 +242,20 @@ class IntizomRepository(
         evaluateBadgesAndPeriodBonuses(LocalDate.now())
     }
 
+    suspend fun recordAdultSiteViolation(reason: String, penaltyPoints: Int) = withContext(Dispatchers.IO) {
+        val todayIso = LocalDate.now().toString()
+        val safePenalty = kotlin.math.abs(penaltyPoints).coerceIn(50, 200)
+        selfControlDao.insert(
+            SelfControlLogEntity(
+                dateIso = todayIso,
+                type = SelfControlType.ADULT_SITE_VIOLATION.name,
+                note = reason.trim().ifBlank { "18+ sayt bloklandi" },
+                pointsDelta = -safePenalty
+            )
+        )
+        evaluateBadgesAndPeriodBonuses(LocalDate.now())
+    }
+
     suspend fun updateMorningGoal(dateIso: String, goal: String) = withContext(Dispatchers.IO) {
         val existing = dailySummaryDao.getSummaryForDateOnce(dateIso) ?: DailySummaryEntity(dateIso = dateIso)
         dailySummaryDao.upsert(existing.copy(morningGoal = goal.trim()))

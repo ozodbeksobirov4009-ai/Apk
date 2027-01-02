@@ -90,7 +90,8 @@ private data class BottomTabItem(
 
 data class YouTubeBlockAlertState(
     val reason: String,
-    val penaltyPoints: Int
+    val penaltyPoints: Int,
+    val isAdultSite: Boolean = false
 )
 
 class MainActivity : ComponentActivity() {
@@ -118,11 +119,15 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingBlockIntent(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra(YouTubeBlockerUtils.EXTRA_YOUTUBE_BLOCKED, false) == true) {
+            val isAdultSite = intent.getStringExtra(YouTubeBlockerUtils.EXTRA_BLOCK_TYPE) ==
+                YouTubeBlockerUtils.BLOCK_TYPE_ADULT
             val reason = intent.getStringExtra(YouTubeBlockerUtils.EXTRA_BLOCK_REASON)
-                ?: "YouTube ilovasi yoki sayti ochildi"
-            val penalty = intent.getIntExtra(YouTubeBlockerUtils.EXTRA_BLOCK_PENALTY, 30)
-            youtubeBlockAlert.value = YouTubeBlockAlertState(reason, penalty)
+                ?: if (isAdultSite) "18+ saytga kirishga urinish" else "YouTube ilovasi yoki sayti ochildi"
+            val defaultPenalty = if (isAdultSite) YouTubeBlockerUtils.ADULT_SITE_PENALTY_POINTS else 30
+            val penalty = intent.getIntExtra(YouTubeBlockerUtils.EXTRA_BLOCK_PENALTY, defaultPenalty)
+            youtubeBlockAlert.value = YouTubeBlockAlertState(reason, penalty, isAdultSite)
             intent.removeExtra(YouTubeBlockerUtils.EXTRA_YOUTUBE_BLOCKED)
+            intent.removeExtra(YouTubeBlockerUtils.EXTRA_BLOCK_TYPE)
         }
     }
 }
@@ -413,6 +418,7 @@ fun IntizomRootApp(
                 YouTubeViolationAlertDialog(
                     reason = youtubeBlockAlert.reason,
                     penaltyPoints = youtubeBlockAlert.penaltyPoints,
+                    isAdultSite = youtubeBlockAlert.isAdultSite,
                     onDismiss = onDismissYouTubeBlockAlert
                 )
             }

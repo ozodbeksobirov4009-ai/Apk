@@ -256,16 +256,22 @@ fun StatisticsScreen(
                     it.type == SelfControlType.PHONE_AWAY.name || it.type == SelfControlType.BEAT_LAZINESS.name
                 }
                 val slips = allSelfControlLogs.count {
-                    it.type == SelfControlType.DISTRACTED.name || it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                    it.type == SelfControlType.DISTRACTED.name ||
+                        it.type == SelfControlType.YOUTUBE_VIOLATION.name ||
+                        it.type == SelfControlType.ADULT_SITE_VIOLATION.name
                 }
                 val ytBlocks = allSelfControlLogs.count {
                     it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                }
+                val adultBlocks = allSelfControlLogs.count {
+                    it.type == SelfControlType.ADULT_SITE_VIOLATION.name
                 }
                 val netDelta = allSelfControlLogs.sumOf { it.pointsDelta }
                 val recentReasons = allSelfControlLogs
                     .filter {
                         it.type == SelfControlType.SKIP_REASON.name ||
-                            it.type == SelfControlType.YOUTUBE_VIOLATION.name
+                            it.type == SelfControlType.YOUTUBE_VIOLATION.name ||
+                            it.type == SelfControlType.ADULT_SITE_VIOLATION.name
                     }
                     .take(3)
 
@@ -310,6 +316,14 @@ fun StatisticsScreen(
                         if (ytBlocks > 0) {
                             Text(
                                 text = "🚫 YouTube bloklandi: $ytBlocks marta",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = IntizomRed,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (adultBlocks > 0) {
+                            Text(
+                                text = "🔞 18+ bloklandi: $adultBlocks marta",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = IntizomRed,
                                 fontWeight = FontWeight.Medium

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -287,7 +288,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "YouTube Bloklovchi (Ilova + Sayt)",
+                                        "YouTube va 18+ Bloklovchi",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }
@@ -306,17 +307,62 @@ fun SettingsScreen(
                             }
 
                             Text(
-                                text = "YouTube ilovasi (shu jumladan Music/Kids/ReVanced) va brauzerlarda youtube.com / youtu.be ochilsa, darhol chiqarib yuboradi va jarima soladi.",
+                                text = "YouTube ilovasi/saytlari hamda barcha 18+ (nomaqbul) saytlar brauzerda ochilsa, darhol chiqarib yuboradi va jarima soladi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            Surface(
+                                color = IntizomRed.copy(alpha = 0.10f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Lock,
+                                                contentDescription = null,
+                                                tint = IntizomRed,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "18+ saytlarni bloklash",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "DOIMIY YOQILGAN (o'chirib bo'lmaydi) • -50 ball jarima",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = IntizomRed,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Switch(
+                                        checked = true,
+                                        onCheckedChange = null,
+                                        enabled = false,
+                                        modifier = Modifier.testTag("switch_adult_blocker_locked")
+                                    )
+                                }
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Bloklashni yoqish", style = MaterialTheme.typography.bodyLarge)
+                                Text("YouTube bloklashni yoqish", style = MaterialTheme.typography.bodyLarge)
                                 Switch(
                                     checked = settings.youtubeBlockerEnabled,
                                     onCheckedChange = onSetYoutubeBlockerEnabled,
@@ -507,7 +553,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "v2.0 xavfsiz yangilanish: eski ballar, vazifalar, hisobotlar va nishonlaringiz o'chib ketmaydi.",
+                                        text = "v2.2 xavfsiz yangilanish: eski ballar, vazifalar, hisobotlar va nishonlaringiz o'chib ketmaydi.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = IntizomGreen,
                                         fontWeight = FontWeight.Medium

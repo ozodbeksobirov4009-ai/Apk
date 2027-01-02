@@ -155,14 +155,23 @@ object NotificationHelper {
     fun showYouTubeBlockedWarning(
         context: Context,
         reason: String,
-        penaltyPoints: Int
+        penaltyPoints: Int,
+        isAdultSite: Boolean = false
     ) {
         if (!hasNotificationPermission(context)) return
-        val title = "🚫 YouTube bloklandi! Jarima: -$penaltyPoints ball"
-        val body = "$reason. Intizom uchun YouTube yopildi va -$penaltyPoints ball chegirildi. Vazifangizga qayting!"
+        val title = if (isAdultSite) {
+            "🔞 18+ sayt bloklandi! Jarima: -$penaltyPoints ball"
+        } else {
+            "🚫 YouTube bloklandi! Jarima: -$penaltyPoints ball"
+        }
+        val body = if (isAdultSite) {
+            "$reason. 18+ saytlarga himoya doimiy yoqilgan: sahifa yopildi va -$penaltyPoints ball chegirildi. O'zingizni va vaqtingizni asrang!"
+        } else {
+            "$reason. Intizom uchun YouTube yopildi va -$penaltyPoints ball chegirildi. Vazifangizga qayting!"
+        }
         postNotification(
             context = context,
-            notificationId = 9950,
+            notificationId = if (isAdultSite) 9951 else 9950,
             channelId = CHANNEL_PENALTIES,
             title = title,
             body = body,

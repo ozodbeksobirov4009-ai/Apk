@@ -52,10 +52,10 @@ class YouTubeBlockerService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || !blockerEnabled) return
+        if (event == null) return
         val pkg = event.packageName?.toString() ?: return
 
-        // Never interfere with INTIZOM itself or system UI
+        // Never interfere with INTIZOM itself or system UI/Settings
         if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") {
             return
         }
@@ -65,46 +65,61 @@ class YouTubeBlockerService : AccessibilityService() {
             return
         }
 
-        // 1. Direct YouTube app detection
-        if (YouTubeBlockerUtils.isBlockedYouTubePackage(pkg)) {
+        // 1. Direct YouTube app detection (respects YouTube toggle)
+        if (blockerEnabled && YouTubeBlockerUtils.isBlockedYouTubePackage(pkg)) {
             enforceBlock(
                 reason = "YouTube ilovasi ochildi",
-                isBrowserWebsite = false
+                isBrowserWebsite = false,
+                isAdultSite = false
             )
             return
         }
 
-        // 2. Browser YouTube website detection
+        // 2. Browser website detection:
+        //    - 18+ adult sites are ALWAYS blocked unconditionally (cannot be turned off)
+        //    - YouTube sites respect the YouTube toggle
         if (pkg in YouTubeBlockerUtils.KNOWN_BROWSER_PACKAGES) {
             val root = rootInActiveWindow ?: return
-            val detectedUrl = findYouTubeUrlInBrowser(root, pkg)
-            if (detectedUrl != null) {
-                enforceBlock(
-                    reason = "Brauzerda YouTube sayti ochildi",
-                    isBrowserWebsite = true
-                )
+            when (findBlockedUrlInBrowser(root, pkg)) {
+                YouTubeBlockerUtils.BlockReasonType.ADULT_WEBSITE -> {
+                    enforceBlock(
+                        reason = "18+ saytga kirishga urinish",
+                        isBrowserWebsite = true,
+                        isAdultSite = true
+                    )
+                }
+                YouTubeBlockerUtils.BlockReasonType.YOUTUBE_WEBSITE -> {
+                    if (blockerEnabled) {
+                        enforceBlock(
+                            reason = "Brauzerda YouTube sayti ochildi",
+                            isBrowserWebsite = true,
+                            isAdultSite = false
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
     }
 
-    private fun findYouTubeUrlInBrowser(
+    private fun findBlockedUrlInBrowser(
         root: AccessibilityNodeInfo,
         browserPackage: String
-    ): String? {
+    ): YouTubeBlockerUtils.BlockReasonType {
         val candidateIds = YouTubeBlockerUtils.BROWSER_URL_BAR_IDS[browserPackage].orEmpty()
         for (id in candidateIds) {
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
             if (!nodes.isNullOrEmpty()) {
                 for (node in nodes) {
-                    val txt = node.text?.toString()
-                    if (YouTubeBlockerUtils.isBlockedYouTubeUrl(txt)) {
-                        return txt
+                    val result = YouTubeBlockerUtils.detectBlockedUrl(node.text?.toString())
+                    if (result != YouTubeBlockerUtils.BlockReasonType.NONE) {
+                        return result
                     }
                 }
             }
         }
 
-        // Lightweight fallback traversal (max 45 nodes) for unknown browser bar IDs
+        // Lightweight fallback traversal for unknown browser address bar IDs
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.addLast(root)
         var inspected = 0
@@ -117,9 +132,9 @@ class YouTubeBlockerService : AccessibilityService() {
                 resId.contains("omnibar") ||
                 resId.contains("location_bar")
             if (isAddressField) {
-                val txt = node.text?.toString()
-                if (YouTubeBlockerUtils.isBlockedYouTubeUrl(txt)) {
-                    return txt
+                val result = YouTubeBlockerUtils.detectBlockedUrl(node.text?.toString())
+                if (result != YouTubeBlockerUtils.BlockReasonType.NONE) {
+                    return result
                 }
             }
             val childCount = node.childCount
@@ -130,27 +145,35 @@ class YouTubeBlockerService : AccessibilityService() {
                 }
             }
         }
-        return null
+        return YouTubeBlockerUtils.BlockReasonType.NONE
     }
 
-    private fun enforceBlock(reason: String, isBrowserWebsite: Boolean) {
+    private fun enforceBlock(
+        reason: String,
+        isBrowserWebsite: Boolean,
+        isAdultSite: Boolean
+    ) {
         val now = System.currentTimeMillis()
         if (now - lastBlockTimestampMs < BLOCK_COOLDOWN_MS) return
         lastBlockTimestampMs = now
 
-        val appliedPenalty = penaltyPoints.coerceIn(5, 200)
+        val appliedPenalty = if (isAdultSite) {
+            maxOf(penaltyPoints.coerceIn(5, 200), YouTubeBlockerUtils.ADULT_SITE_PENALTY_POINTS)
+        } else {
+            penaltyPoints.coerceIn(5, 200)
+        }
 
-        // Immediately kick user out of YouTube page/app
+        // Immediately kick user out of blocked page/app
         if (isBrowserWebsite) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             mainHandler.postDelayed({
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                launchIntizomAlert(reason, appliedPenalty)
+                launchIntizomAlert(reason, appliedPenalty, isAdultSite)
             }, 90L)
         } else {
             performGlobalAction(GLOBAL_ACTION_HOME)
             mainHandler.postDelayed({
-                launchIntizomAlert(reason, appliedPenalty)
+                launchIntizomAlert(reason, appliedPenalty, isAdultSite)
             }, 90L)
         }
 
@@ -158,24 +181,37 @@ class YouTubeBlockerService : AccessibilityService() {
         val app = application as? IntizomApplication ?: return
         serviceScope.launch {
             runCatching {
-                app.repository.recordYouTubeViolation(reason, appliedPenalty)
+                if (isAdultSite) {
+                    app.repository.recordAdultSiteViolation(reason, appliedPenalty)
+                } else {
+                    app.repository.recordYouTubeViolation(reason, appliedPenalty)
+                }
                 SoundAndHapticHelper.playPenaltyFeedback(app, soundPref, hapticsEnabled)
                 NotificationHelper.showYouTubeBlockedWarning(
                     context = app,
                     reason = reason,
-                    penaltyPoints = appliedPenalty
+                    penaltyPoints = appliedPenalty,
+                    isAdultSite = isAdultSite
                 )
                 IntizomWidgetProvider.refreshAllWidgets(app)
             }
         }
     }
 
-    private fun launchIntizomAlert(reason: String, penaltyPoints: Int) {
+    private fun launchIntizomAlert(
+        reason: String,
+        penaltyPoints: Int,
+        isAdultSite: Boolean
+    ) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(YouTubeBlockerUtils.EXTRA_YOUTUBE_BLOCKED, true)
+            putExtra(
+                YouTubeBlockerUtils.EXTRA_BLOCK_TYPE,
+                if (isAdultSite) YouTubeBlockerUtils.BLOCK_TYPE_ADULT else YouTubeBlockerUtils.BLOCK_TYPE_YOUTUBE
+            )
             putExtra(YouTubeBlockerUtils.EXTRA_BLOCK_REASON, reason)
             putExtra(YouTubeBlockerUtils.EXTRA_BLOCK_PENALTY, penaltyPoints)
         }
@@ -194,6 +230,6 @@ class YouTubeBlockerService : AccessibilityService() {
 
     companion object {
         private const val BLOCK_COOLDOWN_MS = 4500L
-        private const val MAX_FALLBACK_NODES = 45
+        private const val MAX_FALLBACK_NODES = 55
     }
 }
